@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SAGASU">
+<meta name="theme-color" content="#1f3f7a">
+<title>SAGASU — フリマ横断検索</title>
+</head>
+<body>
+<!--APP-START-->
+<style>
+  :root{
+    --bg:#f2f3f6;
+    --surface:#ffffff;
+    --surface-2:#e9ebf0;
+    --ink:#171a21;
+    --ink-2:#4d5462;
+    --ink-3:#767e8e;
+    --line:#d8dbe3;
+    --line-2:#c3c8d4;
+    --accent:#1f3f7a;
+    --accent-h:#2a52a0;
+    --accent-ink:#ffffff;
+    --accent-soft:#e3e9f5;
+    --signal:#a86a05;
+    --signal-soft:#f7eeda;
+    --radius:5px;
+    --jp:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Noto Sans JP","Meiryo",system-ui,sans-serif;
+    --mono:ui-monospace,"SF Mono","SFMono-Regular","Consolas","Menlo","Roboto Mono",monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#111318;
+      --surface:#1a1d25;
+      --surface-2:#232733;
+      --ink:#e7e9ee;
+      --ink-2:#a9b0bf;
+      --ink-3:#7d8494;
+      --line:#2b303c;
+      --line-2:#3a4152;
+      --accent:#7ea3e2;
+      --accent-h:#98b6ec;
+      --accent-ink:#101319;
+      --accent-soft:#1e2839;
+      --signal:#dda63f;
+      --signal-soft:#2c2617;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#111318; --surface:#1a1d25; --surface-2:#232733;
+    --ink:#e7e9ee; --ink-2:#a9b0bf; --ink-3:#7d8494;
+    --line:#2b303c; --line-2:#3a4152;
+    --accent:#7ea3e2; --accent-h:#98b6ec; --accent-ink:#101319; --accent-soft:#1e2839;
+    --signal:#dda63f; --signal-soft:#2c2617;
+  }
+  :root[data-theme="light"]{
+    --bg:#f2f3f6; --surface:#ffffff; --surface-2:#e9ebf0;
+    --ink:#171a21; --ink-2:#4d5462; --ink-3:#767e8e;
+    --line:#d8dbe3; --line-2:#c3c8d4;
+    --accent:#1f3f7a; --accent-h:#2a52a0; --accent-ink:#ffffff; --accent-soft:#e3e9f5;
+    --signal:#a86a05; --signal-soft:#f7eeda;
+  }
+
+  *{box-sizing:border-box}
+  /* .modal{display:flex} などが hidden 属性を打ち消してしまうのを防ぐ */
+  [hidden]{display:none!important}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--jp);
+    font-size:15px;
+    line-height:1.6;
+    -webkit-text-size-adjust:100%;
+  }
+  button,input,textarea{font-family:inherit;font-size:inherit;color:inherit}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  .wrap{
+    max-width:680px;
+    margin:0 auto;
+    padding:20px 16px calc(24px + env(safe-area-inset-bottom));
+    display:flex;
+    flex-direction:column;
+    gap:20px;
+  }
+
+  /* ---- header ---- */
+  .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .hd h1{
+    margin:0;
+    font-size:21px;
+    font-weight:700;
+    letter-spacing:0.02em;
+    text-wrap:balance;
+    display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;
+  }
+  .hd h1 .tag{
+    font-size:12px;font-weight:400;letter-spacing:0;color:var(--ink-3);
+  }
+  .sub{
+    margin:2px 0 0;
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.06em;
+    color:var(--ink-3);
+    font-variant-numeric:tabular-nums;
+  }
+  .icon{
+    background:none;border:1px solid var(--line-2);border-radius:var(--radius);
+    padding:6px 11px;font-size:12px;color:var(--ink-2);cursor:pointer;white-space:nowrap;
+  }
+  .icon:hover{border-color:var(--accent);color:var(--accent)}
+  #btnSet{border-color:transparent;color:var(--ink-3);font-size:12px}
+  #btnSet:hover{border-color:var(--line-2);color:var(--accent)}
+
+  /* ---- query panel ---- */
+  .panel{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:16px;
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+  .f{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+  .fl{
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    color:var(--ink-3);
+    display:flex;align-items:baseline;gap:8px;
+  }
+  .hint{letter-spacing:0;text-transform:none;font-size:10.5px;color:var(--ink-3);opacity:.85}
+  .in{
+    width:100%;
+    background:var(--bg);
+    border:1px solid var(--line-2);
+    border-radius:var(--radius);
+    padding:10px 12px;
+    -webkit-appearance:none;appearance:none;
+  }
+  .in::placeholder{color:var(--ink-3);opacity:.7}
+  .in:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+  .in.big{font-size:17px;font-weight:600;padding:12px 13px}
+  .in.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .row2{display:flex;gap:12px}
+
+  .seg{display:flex;border:1px solid var(--line-2);border-radius:var(--radius);overflow:hidden}
+  .seg button{
+    flex:1;background:var(--bg);border:0;border-right:1px solid var(--line-2);
+    padding:8px 4px;font-size:13px;color:var(--ink-2);cursor:pointer;
+  }
+  .seg button:last-child{border-right:0}
+  .seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
+
+  /* ---- saved searches ---- */
+  .secttl{
+    display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+    margin-bottom:8px;
+  }
+  .secttl > span{
+    font-family:var(--mono);font-size:10.5px;letter-spacing:0.1em;
+    text-transform:uppercase;color:var(--ink-3);
+  }
+  .lnk{background:none;border:0;padding:0;color:var(--accent);font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{
+    display:inline-flex;align-items:center;gap:7px;
+    background:var(--surface);border:1px solid var(--line-2);border-radius:99px;
+    padding:5px 6px 5px 12px;font-size:13px;cursor:pointer;color:var(--ink);
+  }
+  .chip:hover{border-color:var(--accent);color:var(--accent)}
+  .chip .x{
+    border:0;background:var(--surface-2);color:var(--ink-3);border-radius:99px;
+    width:19px;height:19px;line-height:1;font-size:12px;cursor:pointer;padding:0;
+  }
+  .chip .x:hover{background:var(--signal-soft);color:var(--signal)}
+  .empty{font-size:12.5px;color:var(--ink-3)}
+
+  /* ---- site groups ---- */
+  .grp{margin-bottom:18px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  @media (max-width:420px){.grid{grid-template-columns:1fr}}
+  @media (min-width:600px){.grid{grid-template-columns:1fr 1fr 1fr}}
+
+  .card{
+    display:flex;align-items:stretch;
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    overflow:hidden;
+    transition:border-color .12s;
+  }
+  .card:hover{border-color:var(--line-2)}
+  .card.sel{border-color:var(--accent);background:var(--accent-soft)}
+  .card .tog{
+    flex:0 0 38px;
+    border:0;border-right:1px solid var(--line);
+    background:transparent;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    color:var(--ink-3);
+  }
+  .card.sel .tog{color:var(--accent);border-right-color:var(--accent)}
+  .card .tog svg{width:16px;height:16px;display:block}
+  .card .go{
+    flex:1;min-width:0;border:0;background:transparent;cursor:pointer;
+    text-align:left;padding:9px 11px;display:flex;flex-direction:column;gap:2px;
+    text-decoration:none;color:inherit;
+  }
+  .card .nm{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;letter-spacing:-0.01em}
+  .dot{flex:0 0 7px;width:7px;height:7px;border-radius:99px;display:inline-block}
+  .card .mt{
+    font-family:var(--mono);font-size:10px;letter-spacing:0.05em;color:var(--ink-3);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .card.seen .mt{color:var(--signal)}
+  .card.seen .nm{color:var(--ink-2)}
+
+  /* ---- action bar ---- */
+  .bar{
+    position:sticky;bottom:0;
+    margin:0 -16px;
+    padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+    background:color-mix(in srgb, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    border-top:1px solid var(--line);
+    display:flex;flex-direction:column;gap:7px;align-items:center;
+  }
+  .pri{
+    width:100%;box-sizing:border-box;
+    background:var(--accent);color:var(--accent-ink);
+    border:0;border-radius:var(--radius);padding:14px;
+    font-size:15.5px;font-weight:700;letter-spacing:0.01em;cursor:pointer;
+    font-variant-numeric:tabular-nums;
+    display:flex;align-items:center;justify-content:center;
+    text-decoration:none;text-align:center;
+  }
+  .pri:hover{background:var(--accent-h);color:var(--accent-ink)}
+  .pri.off{background:var(--surface-2);color:var(--ink-3);cursor:not-allowed;pointer-events:none}
+  .barrow{display:flex;gap:16px;align-items:center}
+  .note{
+    font-size:12px;color:var(--signal);background:var(--signal-soft);
+    border-radius:var(--radius);padding:8px 11px;line-height:1.5;
+  }
+
+  /* ---- modal ---- */
+  .modal{
+    position:fixed;inset:0;z-index:50;
+    background:rgba(10,12,17,.55);
+    display:flex;align-items:flex-end;justify-content:center;
+  }
+  @media (min-width:600px){.modal{align-items:center}}
+  .sheet{
+    background:var(--surface);
+    width:100%;max-width:680px;max-height:88vh;overflow:auto;
+    border-radius:var(--radius) var(--radius) 0 0;
+    padding:20px 16px calc(20px + env(safe-area-inset-bottom));
+    display:flex;flex-direction:column;gap:16px;
+  }
+  @media (min-width:600px){.sheet{border-radius:var(--radius);margin:20px}}
+  .sheet h2{margin:0;font-size:17px;font-weight:700;letter-spacing:-0.01em}
+  .sheet h3{margin:0 0 4px;font-size:13px;font-weight:700}
+  .sheet p{margin:0;font-size:12.5px;color:var(--ink-2);line-height:1.65}
+  .lead{
+    background:var(--accent-soft);border-radius:var(--radius);
+    padding:11px 13px;font-size:13px!important;color:var(--ink)!important;line-height:1.6;
+  }
+  details{border:1px solid var(--line);border-radius:var(--radius)}
+  details summary{
+    padding:11px 13px;cursor:pointer;font-size:13px;font-weight:600;
+    list-style:none;display:flex;align-items:center;gap:7px;color:var(--ink-2);
+  }
+  details summary::-webkit-details-marker{display:none}
+  details summary::before{content:"▸";font-size:11px;color:var(--ink-3)}
+  details[open] summary::before{content:"▾"}
+  details summary:hover{color:var(--accent)}
+  .det{padding:0 13px 13px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line)}
+  .ta{
+    width:100%;min-height:190px;resize:vertical;
+    background:var(--bg);border:1px solid var(--line-2);border-radius:var(--radius);
+    padding:10px;font-family:var(--mono);font-size:11.5px;line-height:1.55;
+  }
+  .ta:focus{border-color:var(--accent);outline:none}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{
+    background:var(--surface-2);border:1px solid var(--line-2);border-radius:var(--radius);
+    padding:8px 13px;font-size:13px;cursor:pointer;
+  }
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.solid{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+  .btn.solid:hover{background:var(--accent-h);color:var(--accent-ink)}
+  .msg{font-size:12.5px;color:var(--signal)}
+  hr{border:0;border-top:1px solid var(--line);margin:0}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="wrap">
+  <header class="hd">
+    <div>
+      <h1>SAGASU <span class="tag">フリマ横断検索</span></h1>
+      <p class="sub" id="sub">—</p>
+    </div>
+    <button class="icon" id="btnSet">設定</button>
+  </header>
+
+  <section class="panel">
+    <div class="f">
+      <label class="fl" for="kw">キーワード</label>
+      <input id="kw" class="in big" type="search" placeholder="例: ロードバイク ホイール" autocomplete="off" enterkeyhint="search">
+    </div>
+    <div class="f">
+      <label class="fl" for="ex">除外ワード <span class="hint">スペース区切り</span></label>
+      <input id="ex" class="in" type="text" placeholder="例: ジャンク 訳あり 部品取り" autocomplete="off">
+    </div>
+    <div class="row2">
+      <div class="f">
+        <label class="fl" for="mn">価格 下限</label>
+        <input id="mn" class="in num" inputmode="numeric" placeholder="指定なし" autocomplete="off">
+      </div>
+      <div class="f">
+        <label class="fl" for="mx">価格 上限</label>
+        <input id="mx" class="in num" inputmode="numeric" placeholder="指定なし" autocomplete="off">
+      </div>
+    </div>
+    <div class="f">
+      <span class="fl">並び順</span>
+      <div class="seg" id="seg" role="group" aria-label="並び順">
+        <button type="button" data-s="price">安い順</button>
+        <button type="button" data-s="new">新着順</button>
+        <button type="button" data-s="none">サイト既定</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="secttl">
+      <span>保存した検索</span>
+      <button class="lnk" id="btnSave">＋ いまの条件を保存</button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section id="groups"></section>
+
+  <div class="bar">
+    <div class="note" id="note" hidden></div>
+    <a class="pri" id="btnOpen" target="_blank" rel="noopener" href="#">開く</a>
+    <div class="barrow">
+      <button class="lnk" id="btnAlt">まとめて開く</button>
+      <button class="lnk" id="btnReset">開封マークを消す</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="設定">
+    <div class="secttl" style="margin:0">
+      <h2>設定</h2>
+      <button class="icon" id="btnClose">閉じる</button>
+    </div>
+
+    <p class="lead">
+      商品を探すときは、右上の「閉じる」を押して、一番上の<strong>「キーワード」欄</strong>に入力してください。
+      この設定画面は、普段の検索ではさわる必要はありません。
+    </p>
+
+    <details>
+      <summary>サイトのURLを直す（上級者向け）</summary>
+      <div class="det">
+        <p>
+          サイト側の仕様が変わって検索が外れたときは、ここのURLを書き換えれば復活します。
+          中身はJSONです。日本語のキーワードを直接書く場所ではありません。<br>
+          使える置換記号 —
+          <code>{kw}</code> キーワード /
+          <code>{kwx}</code> キーワード＋除外を<code>-語</code>形式で連結 /
+          <code>{ex}</code> 除外ワード /
+          <code>{min}</code> <code>{max}</code> 価格。<br>
+          <code>sort</code> の <code>price</code> / <code>new</code> は末尾に足すパラメータです。
+          効かない場合はここを直すか、並び順を「サイト既定」にしてください。
+        </p>
+        <textarea class="ta" id="taSites" spellcheck="false" placeholder="サイト定義のJSON"></textarea>
+        <div class="btns">
+          <button class="btn solid" id="btnSaveSites">この定義を保存</button>
+          <button class="btn" id="btnRevert">編集を取り消す</button>
+          <button class="btn" id="btnDefault">初期状態に戻す</button>
+        </div>
+        <div class="msg" id="msgSites"></div>
+      </div>
+    </details>
+
+    <details>
+      <summary>他の端末へ引き継ぐ</summary>
+      <div class="det">
+        <p>保存した検索・サイト定義をまとめて書き出します。もう一方の端末でこの文字列を貼り付けて「読み込む」を押すと、同じ状態になります。</p>
+        <textarea class="ta" id="taSync" spellcheck="false" style="min-height:110px" placeholder="ここに貼り付けて「読み込む」"></textarea>
+        <div class="btns">
+          <button class="btn" id="btnExport">いまの設定を書き出す</button>
+          <button class="btn" id="btnImport">貼り付けた設定を読み込む</button>
+          <button class="btn" id="btnCopy">コピー</button>
+        </div>
+        <div class="msg" id="msgSync"></div>
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var DEFAULT_SITES = [
+    {id:"mercari", name:"メルカリ", group:"フリマ", c:"#FF0211", on:true,
+     url:"https://jp.mercari.com/search?keyword={kw}&exclude_keyword={ex}&price_min={min}&price_max={max}&status=on_sale",
+     sort:{price:"&sort=price&order=asc", "new":"&sort=created_time&order=desc"}},
+
+    // 検証済み: /s?query= は無効で、/search/{キーワード} が正しい。安い順は sell_price。
+    // -語 形式の除外には対応していないため noex。
+    {id:"rakuma", name:"ラクマ", group:"フリマ", c:"#C4162E", on:true, noex:true,
+     url:"https://fril.jp/search/{kw}?min={min}&max={max}",
+     sort:{price:"&sort=sell_price&order=asc", "new":"&sort=created_at&order=desc"}},
+
+    {id:"yfurima", name:"Yahoo!フリマ", group:"フリマ", c:"#FF0033", on:true,
+     url:"https://paypayfleamarket.yahoo.co.jp/search/{kwx}?open=1&minPrice={min}&maxPrice={max}",
+     sort:{price:"&sort=price&order=asc", "new":"&sort=openTime&order=desc"}},
+
+    {id:"jmty", name:"ジモティー", group:"フリマ", c:"#8CC63E", on:false, noex:true,
+     url:"https://jmty.jp/all/sale?keyword={kw}&min_price={min}&max_price={max}",
+     sort:{}},
+
+    {id:"yauc", name:"ヤフオク!", group:"オークション", c:"#FF0033", on:true,
+     url:"https://auctions.yahoo.co.jp/search/search?p={kwx}&aucminprice={min}&aucmaxprice={max}",
+     sort:{price:"&s1=cbids&o1=a", "new":"&s1=new&o1=d"}},
+
+    // 検証済み: s=12 は「高い順」だった。s=11 が送料込みの安い順、s=4 が新着順。
+    {id:"rakuten", name:"楽天市場", group:"ショップ・EC", c:"#BF0000", on:false,
+     url:"https://search.rakuten.co.jp/search/mall/{kwx}/?min={min}&max={max}",
+     sort:{price:"&s=11", "new":"&s=4"}},
+
+    // 検証済み: 価格・並び順のURLパラメータが効かないため、キーワードのみ渡す。
+    {id:"yshop", name:"Yahoo!ショッピング", group:"ショップ・EC", c:"#FF0033", on:false,
+     url:"https://shopping.yahoo.co.jp/search?p={kwx}",
+     sort:{}},
+
+    {id:"amazon", name:"Amazon", group:"ショップ・EC", c:"#FF9900", on:false,
+     url:"https://www.amazon.co.jp/s?k={kwx}&low-price={min}&high-price={max}",
+     sort:{price:"&s=price-asc-rank", "new":"&s=date-desc-rank"}},
+
+    {id:"surugaya", name:"駿河屋", group:"ショップ・EC", c:"#1B62A8", on:false, noex:true,
+     url:"https://www.suruga-ya.jp/search?search_word={kw}",
+     sort:{}},
+
+    {id:"secondst", name:"2nd STREET", group:"ショップ・EC", c:"#003B7E", on:false, noex:true,
+     url:"https://www.2ndstreet.jp/search?keyword={kw}",
+     sort:{}},
+
+    {id:"ebay", name:"eBay", group:"ショップ・EC", c:"#0064D2", on:false,
+     url:"https://www.ebay.com/sch/i.html?_nkw={kwx}&_udlo={min}&_udhi={max}",
+     sort:{price:"&_sop=15", "new":"&_sop=10"}},
+
+    {id:"mercari_sold", name:"メルカリ 売り切れ", group:"相場を確かめる", c:"#FF0211", on:false,
+     url:"https://jp.mercari.com/search?keyword={kw}&exclude_keyword={ex}&price_min={min}&price_max={max}&status=sold_out",
+     sort:{price:"&sort=price&order=asc"}},
+
+    {id:"yauc_closed", name:"ヤフオク 落札相場", group:"相場を確かめる", c:"#FF0033", on:false,
+     url:"https://auctions.yahoo.co.jp/closedsearch/closedsearch?p={kwx}&aucminprice={min}&aucmaxprice={max}",
+     sort:{}}
+  ];
+
+  var GROUP_ORDER = ["フリマ","オークション","ショップ・EC","相場を確かめる"];
+  var K = {sites:"fs.sites", presets:"fs.presets", query:"fs.query", sel:"fs.sel"};
+
+  var $ = function(id){ return document.getElementById(id); };
+  var sites = [], presets = [], sel = {}, sortMode = "price", seen = {}, advancing = false;
+
+  /* ---------- storage ---------- */
+  function load(key, fallback){
+    try{
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    }catch(e){ return fallback; }
+  }
+  function save(key, val){
+    try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){}
+  }
+
+  /* ---------- url building ---------- */
+  function query(){
+    return {
+      kw:  $("kw").value.trim(),
+      ex:  $("ex").value.trim(),
+      min: $("mn").value.replace(/[^0-9]/g,""),
+      max: $("mx").value.replace(/[^0-9]/g,"")
+    };
+  }
+
+  function buildUrl(site, q){
+    var exWords = q.ex.split(/[\s　]+/).filter(Boolean);
+    var kwx = [q.kw].concat(exWords.map(function(w){ return "-" + w; })).join(" ").trim();
+    var u = String(site.url)
+      .replace(/\{kwx\}/g, encodeURIComponent(kwx))
+      .replace(/\{kw\}/g,  encodeURIComponent(q.kw))
+      .replace(/\{ex\}/g,  encodeURIComponent(exWords.join(" ")))
+      .replace(/\{min\}/g, q.min)
+      .replace(/\{max\}/g, q.max);
+    var s = site.sort && site.sort[sortMode];
+    if(sortMode !== "none" && s) u += s;
+    return u;
+  }
+
+  /* ---------- rendering ---------- */
+  function selectedSites(){
+    return sites.filter(function(s){ return sel[s.id]; });
+  }
+
+  function render(){
+    var host = $("groups");
+    host.textContent = "";
+    var byGroup = {};
+    sites.forEach(function(s){ (byGroup[s.group] = byGroup[s.group] || []).push(s); });
+
+    var names = GROUP_ORDER.filter(function(g){ return byGroup[g]; })
+      .concat(Object.keys(byGroup).filter(function(g){ return GROUP_ORDER.indexOf(g) < 0; }));
+
+    names.forEach(function(g){
+      var wrap = document.createElement("div");
+      wrap.className = "grp";
+      var ttl = document.createElement("div");
+      ttl.className = "secttl";
+      var lbl = document.createElement("span");
+      lbl.textContent = g;
+      ttl.appendChild(lbl);
+      var all = document.createElement("button");
+      all.className = "lnk";
+      all.type = "button";
+      var groupSites = byGroup[g];
+      var allOn = groupSites.every(function(s){ return sel[s.id]; });
+      all.textContent = allOn ? "すべて外す" : "すべて選ぶ";
+      all.onclick = function(){
+        groupSites.forEach(function(s){ sel[s.id] = !allOn; });
+        save(K.sel, sel); render(); syncBar();
+      };
+      ttl.appendChild(all);
+      wrap.appendChild(ttl);
+
+      var grid = document.createElement("div");
+      grid.className = "grid";
+      groupSites.forEach(function(s){ grid.appendChild(card(s)); });
+      wrap.appendChild(grid);
+      host.appendChild(wrap);
+    });
+
+    $("sub").textContent = sites.length + " SITES / " + selectedSites().length + " SELECTED";
+  }
+
+  function card(s){
+    var el = document.createElement("div");
+    el.className = "card" + (sel[s.id] ? " sel" : "") + (seen[s.id] ? " seen" : "");
+
+    var tog = document.createElement("button");
+    tog.className = "tog";
+    tog.type = "button";
+    tog.setAttribute("aria-pressed", sel[s.id] ? "true" : "false");
+    tog.setAttribute("aria-label", s.name + " を選択");
+    tog.innerHTML = sel[s.id]
+      ? '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7.5-8"/></svg>'
+      : '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2"/></svg>';
+    tog.onclick = function(){
+      sel[s.id] = !sel[s.id];
+      save(K.sel, sel);
+      render(); syncBar();
+    };
+
+    // 実際の <a target="_blank"> にしておくと、ブラウザが「普通のリンク」として
+    // 素直に新しいタブで開く。window.open はポップアップ扱いで止められやすい。
+    var q0 = query();
+    var go = document.createElement("a");
+    go.className = "go";
+    go.target = "_blank";
+    go.rel = "noopener";
+    go.dataset.id = s.id;
+    go.href = q0.kw ? buildUrl(s, q0) : "#";
+    var nm = document.createElement("span");
+    nm.className = "nm";
+    var dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = s.c || "var(--ink-3)";
+    nm.appendChild(dot);
+    nm.appendChild(document.createTextNode(s.name));
+    var mt = document.createElement("span");
+    mt.className = "mt";
+    mt.textContent = seen[s.id] ? "開いた" : sortLabelFor(s);
+    go.appendChild(nm);
+    go.appendChild(mt);
+    go.onclick = function(e){
+      if(!query().kw){ e.preventDefault(); $("kw").focus(); return; }
+      markSeen(s.id);
+    };
+
+    el.appendChild(tog);
+    el.appendChild(go);
+    return el;
+  }
+
+  function sortLabelFor(s){
+    var parts = [];
+    if(sortMode === "none") parts.push("サイト既定");
+    else if(s.sort && s.sort[sortMode]) parts.push(sortMode === "price" ? "安い順" : "新着順");
+    else parts.push("既定順のみ");
+    // 除外ワードを入れているのに、そのサイトが除外に対応していないときは正直に出す
+    if(query().ex && s.noex) parts.push("除外は手動で");
+    return parts.join(" / ");
+  }
+
+  /* ---------- opening ---------- */
+  function siteById(id){
+    for(var i=0;i<sites.length;i++){ if(sites[i].id === id) return sites[i]; }
+    return null;
+  }
+
+  // リンクを踏んだ直後に再描画するとタブが開く前に要素が消えることがあるので、
+  // 1ティック遅らせてから印を付け直す。
+  function markSeen(id){
+    seen[id] = true;
+    setTimeout(function(){ advancing = false; render(); syncBar(); }, 0);
+  }
+
+  function openAll(){
+    var q = query();
+    if(!q.kw){ $("kw").focus(); return; }
+    var list = selectedSites();
+    if(!list.length) return;
+    var blocked = 0;
+    list.forEach(function(s){
+      var w = window.open(buildUrl(s, q), "_blank");
+      if(w) seen[s.id] = true; else blocked++;
+    });
+    render(); syncBar();
+    if(blocked){
+      showNote("ブラウザが " + blocked + " 件のタブを止めました。アドレスバー右端に出る"
+        + "「ポップアップがブロックされました」を押して『常に許可』を選ぶと、次回から一括で開けます。"
+        + "それまでは上のボタンで1件ずつ開いてください。");
+    }else{
+      $("note").hidden = true;
+    }
+  }
+
+  function showNote(text){
+    var n = $("note");
+    n.textContent = text;
+    n.hidden = false;
+  }
+
+  function syncBar(){
+    var list = selectedSites();
+    var left = list.filter(function(s){ return !seen[s.id]; });
+    var q = query();
+    var btn = $("btnOpen");
+
+    if(!list.length){
+      btn.textContent = "検索するサイトを選んでください";
+      btn.href = "#"; btn.classList.add("off");
+    }else if(!left.length){
+      btn.textContent = "すべて開き終えました";
+      btn.href = "#"; btn.classList.add("off");
+    }else{
+      var next = left[0];
+      btn.textContent = "次を開く：" + next.name
+        + "（" + (list.length - left.length + 1) + " / " + list.length + "）";
+      btn.href = q.kw ? buildUrl(next, q) : "#";
+      btn.classList.remove("off");
+    }
+
+    $("btnAlt").textContent = "まとめて開く（" + list.length + "）";
+    $("btnReset").hidden = Object.keys(seen).length === 0;
+  }
+
+  function clearSeen(){
+    seen = {};
+    advancing = false;
+    $("note").hidden = true;
+    render(); syncBar();
+  }
+
+  /* ---------- presets ---------- */
+  function renderChips(){
+    var host = $("chips");
+    host.textContent = "";
+    if(!presets.length){
+      var p = document.createElement("span");
+      p.className = "empty";
+      p.textContent = "よく探すものを保存しておくと、次回ワンタップで呼び出せます。";
+      host.appendChild(p);
+      return;
+    }
+    presets.forEach(function(pr, i){
+      var chip = document.createElement("span");
+      chip.className = "chip";
+      var lbl = document.createElement("button");
+      lbl.className = "lnk";
+      lbl.type = "button";
+      lbl.style.textDecoration = "none";
+      lbl.style.color = "inherit";
+      lbl.textContent = pr.label;
+      lbl.onclick = function(){ applyPreset(pr); };
+      var x = document.createElement("button");
+      x.className = "x";
+      x.type = "button";
+      x.setAttribute("aria-label", pr.label + " を削除");
+      x.textContent = "×";
+      x.onclick = function(e){
+        e.stopPropagation();
+        presets.splice(i,1); save(K.presets, presets); renderChips();
+      };
+      chip.appendChild(lbl);
+      chip.appendChild(x);
+      host.appendChild(chip);
+    });
+  }
+
+  function applyPreset(pr){
+    $("kw").value = pr.kw || "";
+    $("ex").value = pr.ex || "";
+    $("mn").value = pr.min || "";
+    $("mx").value = pr.max || "";
+    if(pr.sortMode) setSort(pr.sortMode);
+    if(pr.sel){ sel = {}; pr.sel.forEach(function(id){ sel[id] = true; }); save(K.sel, sel); }
+    clearSeen();
+    persistQuery();
+    window.scrollTo({top:0, behavior:"smooth"});
+  }
+
+  function savePreset(){
+    var q = query();
+    if(!q.kw){ $("kw").focus(); return; }
+    var label = q.kw + (q.ex ? " −" + q.ex.split(/[\s　]+/)[0] : "");
+    presets = presets.filter(function(p){ return p.label !== label; });
+    presets.unshift({
+      label: label, kw:q.kw, ex:q.ex, min:q.min, max:q.max,
+      sortMode: sortMode,
+      sel: selectedSites().map(function(s){ return s.id; })
+    });
+    presets = presets.slice(0, 24);
+    save(K.presets, presets);
+    renderChips();
+  }
+
+  /* ---------- query persistence ---------- */
+  function persistQuery(){
+    var q = query();
+    q.sortMode = sortMode;
+    save(K.query, q);
+  }
+
+  function setSort(mode){
+    sortMode = mode;
+    Array.prototype.forEach.call($("seg").children, function(b){
+      b.classList.toggle("on", b.dataset.s === mode);
+    });
+    persistQuery();
+    render(); syncBar();
+  }
+
+  /* ---------- settings ---------- */
+  function openSettings(){
+    $("taSites").value = JSON.stringify(sites, null, 2);
+    $("msgSites").textContent = "";
+    $("msgSync").textContent = "";
+    $("modal").hidden = false;
+  }
+
+  function validateSites(arr){
+    if(!Array.isArray(arr) || !arr.length) throw new Error("配列になっていません");
+    arr.forEach(function(s, i){
+      if(!s.id || !s.name || !s.url) throw new Error((i+1) + "番目に id / name / url のどれかがありません");
+      if(!/^https?:\/\//.test(s.url)) throw new Error(s.name + " のURLが http(s) で始まっていません");
+      s.group = s.group || "その他";
+      s.sort = s.sort || {};
+    });
+    return arr;
+  }
+
+  function bindSettings(){
+    $("btnSet").onclick = openSettings;
+    $("btnClose").onclick = function(){ $("modal").hidden = true; };
+    $("modal").onclick = function(e){ if(e.target === $("modal")) $("modal").hidden = true; };
+
+    $("btnSaveSites").onclick = function(){
+      var raw = $("taSites").value.trim();
+      if(!raw || !/^\[/.test(raw)){
+        $("msgSites").textContent =
+          "ここはサイトのURL設定（JSON）を書く欄です。商品を探すときは「閉じる」を押して、"
+          + "一番上の「キーワード」欄に入力してください。この欄を元に戻すには「編集を取り消す」を押します。";
+        return;
+      }
+      try{
+        sites = validateSites(JSON.parse(raw));
+        save(K.sites, sites);
+        sites.forEach(function(s){ if(!(s.id in sel)) sel[s.id] = !!s.on; });
+        save(K.sel, sel);
+        render(); syncBar();
+        $("msgSites").textContent = "保存しました。";
+      }catch(err){
+        $("msgSites").textContent = "保存できません: " + err.message + "（「編集を取り消す」で元に戻せます）";
+      }
+    };
+
+    $("btnRevert").onclick = function(){
+      $("taSites").value = JSON.stringify(sites, null, 2);
+      $("msgSites").textContent = "編集を取り消して、いま使っている定義に戻しました。";
+    };
+
+    $("btnDefault").onclick = function(){
+      sites = JSON.parse(JSON.stringify(DEFAULT_SITES));
+      // 保存を消しておくと、アプリ側でURLを直したときに自動で最新版が反映される
+      try{ localStorage.removeItem(K.sites); }catch(e){}
+      sel = {}; sites.forEach(function(s){ sel[s.id] = !!s.on; });
+      save(K.sel, sel);
+      $("taSites").value = JSON.stringify(sites, null, 2);
+      $("msgSites").textContent = "初期状態に戻しました。";
+      render(); syncBar();
+    };
+
+    $("btnExport").onclick = function(){
+      $("taSync").value = JSON.stringify({v:1, sites:sites, presets:presets, sel:sel});
+      $("msgSync").textContent = "書き出しました。この文字列をコピーして別の端末に貼り付けてください。";
+    };
+
+    $("btnCopy").onclick = function(){
+      var ta = $("taSync");
+      if(!ta.value) ta.value = JSON.stringify({v:1, sites:sites, presets:presets, sel:sel});
+      ta.select();
+      try{
+        navigator.clipboard ? navigator.clipboard.writeText(ta.value) : document.execCommand("copy");
+        $("msgSync").textContent = "コピーしました。";
+      }catch(e){
+        $("msgSync").textContent = "コピーできませんでした。手動で選択してコピーしてください。";
+      }
+    };
+
+    $("btnImport").onclick = function(){
+      try{
+        var d = JSON.parse($("taSync").value);
+        if(d.sites) { sites = validateSites(d.sites); save(K.sites, sites); }
+        if(d.presets){ presets = d.presets; save(K.presets, presets); }
+        if(d.sel){ sel = d.sel; save(K.sel, sel); }
+        $("taSites").value = JSON.stringify(sites, null, 2);
+        renderChips(); render(); syncBar();
+        $("msgSync").textContent = "読み込みました。";
+      }catch(err){
+        $("msgSync").textContent = "読み込めません: " + err.message;
+      }
+    };
+  }
+
+  /* ---------- ホーム画面アイコン ----------
+     Artifact 版は <head> を直接書けないので、起動時に canvas で描いて差し込む。
+     iOS は apple-touch-icon 側で角を丸めるため、ここでは角を丸めず正方形で塗る。 */
+  function drawIcon(size){
+    var c = document.createElement("canvas");
+    c.width = c.height = size;
+    var g = c.getContext("2d");
+    var k = size / 60;
+    g.fillStyle = "#1f3f7a";
+    g.fillRect(0, 0, size, size);
+    g.lineCap = "round";
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = 5.4 * k;                       // 虫めがねの柄
+    g.beginPath(); g.moveTo(37*k, 37*k); g.lineTo(49*k, 49*k); g.stroke();
+    g.lineWidth = 3.4 * k;                       // レンズの縁
+    g.beginPath(); g.arc(26*k, 26*k, 15*k, 0, Math.PI*2); g.stroke();
+    [[20.5,20.5,"#FF3B30"],[31.5,20.5,"#FF9500"],
+     [20.5,31.5,"#8CC63E"],[31.5,31.5,"#ffffff"]].forEach(function(d){
+      g.fillStyle = d[2];
+      g.beginPath(); g.arc(d[0]*k, d[1]*k, 3.4*k, 0, Math.PI*2); g.fill();
+    });
+    return c.toDataURL("image/png");
+  }
+
+  function installIcon(){
+    try{
+      var head = document.head || document.getElementsByTagName("head")[0];
+      Array.prototype.forEach.call(
+        document.querySelectorAll('link[rel*="icon"],link[rel="manifest"],meta[name="apple-mobile-web-app-title"],meta[name="application-name"],meta[name="theme-color"]'),
+        function(e){ e.parentNode.removeChild(e); }
+      );
+      function link(rel, href, sizes, type){
+        var l = document.createElement("link");
+        l.setAttribute("rel", rel);
+        l.setAttribute("href", href);
+        if(sizes) l.setAttribute("sizes", sizes);
+        if(type) l.setAttribute("type", type);
+        head.appendChild(l);
+      }
+      function meta(n, c){
+        var m = document.createElement("meta");
+        m.setAttribute("name", n); m.setAttribute("content", c);
+        head.appendChild(m);
+      }
+      var i180 = drawIcon(180), i192 = drawIcon(192), i512 = drawIcon(512);
+      link("apple-touch-icon", i180, "180x180");
+      link("icon", i192, "192x192", "image/png");
+      link("icon", drawIcon(64), "64x64", "image/png");
+      meta("apple-mobile-web-app-title", "SAGASU");
+      meta("application-name", "SAGASU");
+      meta("apple-mobile-web-app-capable", "yes");
+      meta("mobile-web-app-capable", "yes");
+      meta("theme-color", "#1f3f7a");
+      var mf = {
+        name: "SAGASU", short_name: "SAGASU",
+        display: "standalone", start_url: location.href, scope: "./",
+        background_color: "#f2f3f6", theme_color: "#1f3f7a",
+        icons: [
+          {src: i192, sizes: "192x192", type: "image/png", purpose: "any"},
+          {src: i512, sizes: "512x512", type: "image/png", purpose: "maskable"}
+        ]
+      };
+      link("manifest", URL.createObjectURL(
+        new Blob([JSON.stringify(mf)], {type: "application/manifest+json"})));
+    }catch(e){ /* アイコンが付かなくても検索機能には影響しない */ }
+  }
+
+  /* ---------- init ---------- */
+  function init(){
+    try{ sites = validateSites(load(K.sites, null) || JSON.parse(JSON.stringify(DEFAULT_SITES))); }
+    catch(e){ sites = JSON.parse(JSON.stringify(DEFAULT_SITES)); }
+
+    presets = load(K.presets, []) || [];
+    sel = load(K.sel, null) || {};
+    sites.forEach(function(s){ if(!(s.id in sel)) sel[s.id] = !!s.on; });
+
+    var q = load(K.query, null);
+    if(q){
+      $("kw").value = q.kw || "";
+      $("ex").value = q.ex || "";
+      $("mn").value = q.min || "";
+      $("mx").value = q.max || "";
+    }
+    setSort((q && q.sortMode) || "price");
+
+    Array.prototype.forEach.call($("seg").children, function(b){
+      b.onclick = function(){ setSort(b.dataset.s); };
+    });
+
+    ["kw","ex","mn","mx"].forEach(function(id){
+      $(id).addEventListener("input", function(){
+        if(id === "kw"){ seen = {}; $("note").hidden = true; }
+        persistQuery();
+        render(); syncBar();   // リンクの行き先と注記を打ち替えるたびに作り直す
+      });
+      $(id).addEventListener("keydown", function(e){
+        if(e.key === "Enter"){ e.preventDefault(); $("btnOpen").click(); }
+      });
+    });
+
+    $("btnOpen").onclick = function(e){
+      if(!query().kw){ e.preventDefault(); $("kw").focus(); return; }
+      var left = selectedSites().filter(function(s){ return !seen[s.id]; });
+      // 連打対策。行き先の差し替えが終わるまで2回目のタップは捨てる。
+      // 受け付けてしまうと同じサイトが二度開き、次のサイトが飛ばされる。
+      if(!left.length || advancing){ e.preventDefault(); return; }
+      advancing = true;
+      markSeen(left[0].id);
+    };
+    $("btnAlt").onclick = openAll;
+    $("btnSave").onclick = savePreset;
+    $("btnReset").onclick = clearSeen;
+
+    installIcon();
+    bindSettings();
+    renderChips();
+    render();
+    syncBar();
+
+    // 検索窓が主役だと一目で分かるよう、広い画面では最初からカーソルを置く
+    if(window.innerWidth >= 600 && !$("kw").value) $("kw").focus();
+  }
+
+  init();
+})();
+</script>
+<!--APP-END-->
+</body>
+</html>
