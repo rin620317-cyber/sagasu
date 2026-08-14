@@ -150,6 +150,37 @@
   .in.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
   .row2{display:flex;gap:12px}
 
+  /* ---- 検索候補 ---- */
+  .kwf{position:relative}
+  .sugg{
+    position:absolute;top:100%;left:0;right:0;z-index:20;margin-top:5px;
+    background:var(--surface);border:1px solid var(--line-2);border-radius:var(--radius);
+    max-height:44vh;overflow-y:auto;overscroll-behavior:contain;
+    box-shadow:0 8px 26px rgba(10,12,17,.16);
+  }
+  .sghd{
+    padding:7px 11px;font-family:var(--mono);font-size:10px;letter-spacing:0.1em;
+    text-transform:uppercase;color:var(--ink-3);background:var(--surface-2);
+    position:sticky;top:0;
+  }
+  .sg{
+    display:flex;align-items:center;gap:6px;padding:8px 6px 8px 11px;
+    cursor:pointer;border-top:1px solid var(--line);
+  }
+  .sg.hi,.sg:hover{background:var(--accent-soft)}
+  .sg .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .sg .k{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sg .k b{color:var(--accent)}
+  .sg .cond{
+    font-family:var(--mono);font-size:10px;color:var(--ink-3);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .sg .del{
+    flex:0 0 auto;border:0;background:transparent;color:var(--ink-3);
+    cursor:pointer;font-size:16px;line-height:1;padding:10px 13px;border-radius:4px;
+  }
+  .sg .del:hover{background:var(--signal-soft);color:var(--signal)}
+
   .seg{display:flex;border:1px solid var(--line-2);border-radius:var(--radius);overflow:hidden}
   .seg button{
     flex:1;background:var(--bg);border:0;border-right:1px solid var(--line-2);
@@ -309,9 +340,12 @@
   </header>
 
   <section class="panel">
-    <div class="f">
+    <div class="f kwf">
       <label class="fl" for="kw">キーワード</label>
-      <input id="kw" class="in big" type="search" placeholder="例: ロードバイク ホイール" autocomplete="off" enterkeyhint="search">
+      <input id="kw" class="in big" type="search" placeholder="例: ロードバイク ホイール"
+             autocomplete="off" enterkeyhint="search"
+             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg">
+      <div class="sugg" id="sugg" role="listbox" aria-label="過去の検索から候補" hidden></div>
     </div>
     <div class="f">
       <label class="fl" for="ex">除外ワード <span class="hint">スペース区切り</span></label>
@@ -394,6 +428,17 @@
     </details>
 
     <details>
+      <summary>検索履歴</summary>
+      <div class="det">
+        <p id="histInfo">—</p>
+        <div class="btns">
+          <button class="btn" id="btnClearHist">履歴をすべて消す</button>
+        </div>
+        <div class="msg" id="msgHist"></div>
+      </div>
+    </details>
+
+    <details>
       <summary>他の端末へ引き継ぐ</summary>
       <div class="det">
         <p>保存した検索・サイト定義をまとめて書き出します。もう一方の端末でこの文字列を貼り付けて「読み込む」を押すと、同じ状態になります。</p>
@@ -472,10 +517,11 @@
   ];
 
   var GROUP_ORDER = ["フリマ","オークション","ショップ・EC","相場を確かめる"];
-  var K = {sites:"fs.sites", presets:"fs.presets", query:"fs.query", sel:"fs.sel"};
+  var K = {sites:"fs.sites", presets:"fs.presets", query:"fs.query", sel:"fs.sel", hist:"fs.hist"};
 
   var $ = function(id){ return document.getElementById(id); };
   var sites = [], presets = [], sel = {}, sortMode = "price", seen = {}, advancing = false;
+  var hist = [], suggOpen = false, suggList = [], suggHi = -1;
 
   /* ---------- storage ---------- */
   function load(key, fallback){
@@ -625,6 +671,7 @@
   // リンクを踏んだ直後に再描画するとタブが開く前に要素が消えることがあるので、
   // 1ティック遅らせてから印を付け直す。
   function markSeen(id){
+    recordHistory();
     seen[id] = true;
     setTimeout(function(){ advancing = false; render(); syncBar(); }, 0);
   }
@@ -634,6 +681,7 @@
     if(!q.kw){ $("kw").focus(); return; }
     var list = selectedSites();
     if(!list.length) return;
+    recordHistory();
     var blocked = 0;
     list.forEach(function(s){
       var w = window.open(buildUrl(s, q), "_blank");
@@ -684,6 +732,167 @@
     advancing = false;
     $("note").hidden = true;
     render(); syncBar();
+  }
+
+  /* ---------- 検索履歴と候補 ---------- */
+  var HIST_MAX = 200;
+  var SESSION_MS = 10 * 60 * 1000;   // これ以内に開き直したら同じ1回の検索とみなす
+
+  function histKey(h){ return [h.kw, h.ex || "", h.min || "", h.max || ""].join(""); }
+
+  // 空白の有無や大文字小文字を無視して比べるための正規化
+  function norm(t){ return String(t || "").toLowerCase().replace(/[\s　]+/g, ""); }
+
+  function recordHistory(){
+    var q = query();
+    if(!q.kw) return;
+    var entry = {kw:q.kw, ex:q.ex, min:q.min, max:q.max, sort:sortMode, n:1, t:Date.now()};
+    var key = histKey(entry);
+    // 同じ条件で複数サイトを続けて開くのは「1回の検索」。回数は増やさず時刻だけ更新する。
+    // ただし前回から SESSION_MS 以上あいていれば、探し直したとみなして回数を増やす。
+    var top = hist.length ? hist[0] : null;
+    if(top && histKey(top) === key && (entry.t - (top.t || 0)) < SESSION_MS){
+      top.t = entry.t;
+      top.sort = sortMode;
+    }else{
+      var prev = null;
+      hist = hist.filter(function(h){
+        if(histKey(h) === key){ prev = h; return false; }
+        return true;
+      });
+      if(prev) entry.n = (prev.n || 1) + 1;
+      hist.unshift(entry);
+      hist = hist.slice(0, HIST_MAX);
+    }
+    save(K.hist, hist);
+  }
+
+  function suggestions(term){
+    var t = norm(term);
+    var list = hist.slice();
+    if(t){
+      list = list.filter(function(h){ return norm(h.kw).indexOf(t) >= 0; });
+      list.sort(function(a, b){
+        // 頭から一致するものを先に、あとは新しい順
+        var pa = norm(a.kw).indexOf(t) === 0 ? 0 : 1;
+        var pb = norm(b.kw).indexOf(t) === 0 ? 0 : 1;
+        if(pa !== pb) return pa - pb;
+        return b.t - a.t;
+      });
+    }
+    return list.slice(0, 8);
+  }
+
+  function relTime(ts){
+    if(!ts) return "";
+    var d = Math.floor((Date.now() - ts) / 86400000);
+    if(d <= 0) return "今日";
+    if(d === 1) return "昨日";
+    if(d < 7) return d + "日前";
+    var x = new Date(ts);
+    return (x.getMonth() + 1) + "/" + x.getDate();
+  }
+
+  function condLine(h){
+    var bits = [];
+    if(h.ex) bits.push("除外 " + h.ex);
+    if(h.min || h.max) bits.push("¥" + (h.min || "0") + "〜" + (h.max || ""));
+    if(h.n > 1) bits.push(h.n + "回");
+    bits.push(relTime(h.t));
+    return bits.join(" / ");
+  }
+
+  function highlight(kw, term){
+    var frag = document.createDocumentFragment();
+    var t = term.trim();
+    var at = t ? kw.toLowerCase().indexOf(t.toLowerCase()) : -1;
+    if(at < 0){ frag.appendChild(document.createTextNode(kw)); return frag; }
+    frag.appendChild(document.createTextNode(kw.slice(0, at)));
+    var b = document.createElement("b");
+    b.textContent = kw.slice(at, at + t.length);
+    frag.appendChild(b);
+    frag.appendChild(document.createTextNode(kw.slice(at + t.length)));
+    return frag;
+  }
+
+  function closeSugg(){
+    suggOpen = false; suggHi = -1;
+    $("sugg").hidden = true;
+    $("kw").setAttribute("aria-expanded", "false");
+  }
+
+  function renderSugg(){
+    var box = $("sugg"), term = $("kw").value;
+    suggList = suggestions(term);
+    if(!suggOpen || !suggList.length){ closeSugg(); return; }
+    if(suggHi >= suggList.length) suggHi = -1;
+    box.textContent = "";
+    var hd = document.createElement("div");
+    hd.className = "sghd";
+    hd.textContent = term.trim() ? "過去の検索から" : "最近の検索";
+    box.appendChild(hd);
+
+    suggList.forEach(function(h, i){
+      var row = document.createElement("div");
+      row.className = "sg" + (i === suggHi ? " hi" : "");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", i === suggHi ? "true" : "false");
+
+      var txt = document.createElement("div");
+      txt.className = "txt";
+      var k = document.createElement("div");
+      k.className = "k";
+      k.appendChild(highlight(h.kw, term));
+      var c = document.createElement("div");
+      c.className = "cond";
+      c.textContent = condLine(h);
+      txt.appendChild(k); txt.appendChild(c);
+
+      var del = document.createElement("button");
+      del.className = "del";
+      del.type = "button";
+      del.textContent = "×";
+      del.setAttribute("aria-label", h.kw + " を履歴から消す");
+      del.onclick = function(e){
+        e.stopPropagation();
+        var key = histKey(h);
+        hist = hist.filter(function(x){ return histKey(x) !== key; });
+        save(K.hist, hist);
+        renderSugg();
+      };
+
+      row.appendChild(txt); row.appendChild(del);
+      row.onclick = function(){ applyHist(h); };
+      box.appendChild(row);
+    });
+
+    box.hidden = false;
+    $("kw").setAttribute("aria-expanded", "true");
+  }
+
+  function applyHist(h){
+    $("kw").value = h.kw;
+    $("ex").value = h.ex || "";
+    $("mn").value = h.min || "";
+    $("mx").value = h.max || "";
+    seen = {}; advancing = false;
+    $("note").hidden = true;
+    closeSugg();
+    setSort(h.sort || sortMode);   // setSort の中で persistQuery / render / syncBar が走る
+  }
+
+  function openSugg(){
+    suggOpen = true; suggHi = -1;
+    renderSugg();
+  }
+
+  function moveSugg(step){
+    if(!suggOpen || !suggList.length) return false;
+    suggHi += step;
+    if(suggHi < -1) suggHi = suggList.length - 1;
+    if(suggHi >= suggList.length) suggHi = -1;
+    renderSugg();
+    return true;
   }
 
   /* ---------- presets ---------- */
@@ -766,8 +975,17 @@
   }
 
   /* ---------- settings ---------- */
+  function histSummary(){
+    if(!hist.length) return "まだ履歴はありません。検索してサイトを開くと自動でたまっていきます。";
+    return hist.length + " 件たまっています（最大 " + HIST_MAX + " 件）。"
+      + "いちばん新しいのは「" + hist[0].kw + "」（" + relTime(hist[0].t) + "）です。"
+      + "1件ずつ消すときは、キーワード欄の候補に出る × を押してください。";
+  }
+
   function openSettings(){
     $("taSites").value = JSON.stringify(sites, null, 2);
+    $("histInfo").textContent = histSummary();
+    $("msgHist").textContent = "";
     $("msgSites").textContent = "";
     $("msgSync").textContent = "";
     $("modal").hidden = false;
@@ -825,14 +1043,22 @@
       render(); syncBar();
     };
 
+    $("btnClearHist").onclick = function(){
+      hist = [];
+      save(K.hist, hist);
+      closeSugg();
+      $("histInfo").textContent = histSummary();
+      $("msgHist").textContent = "履歴を消しました。";
+    };
+
     $("btnExport").onclick = function(){
-      $("taSync").value = JSON.stringify({v:1, sites:sites, presets:presets, sel:sel});
+      $("taSync").value = JSON.stringify({v:1, sites:sites, presets:presets, sel:sel, hist:hist});
       $("msgSync").textContent = "書き出しました。この文字列をコピーして別の端末に貼り付けてください。";
     };
 
     $("btnCopy").onclick = function(){
       var ta = $("taSync");
-      if(!ta.value) ta.value = JSON.stringify({v:1, sites:sites, presets:presets, sel:sel});
+      if(!ta.value) ta.value = JSON.stringify({v:1, sites:sites, presets:presets, sel:sel, hist:hist});
       ta.select();
       try{
         navigator.clipboard ? navigator.clipboard.writeText(ta.value) : document.execCommand("copy");
@@ -848,6 +1074,7 @@
         if(d.sites) { sites = validateSites(d.sites); save(K.sites, sites); }
         if(d.presets){ presets = d.presets; save(K.presets, presets); }
         if(d.sel){ sel = d.sel; save(K.sel, sel); }
+        if(d.hist){ hist = d.hist; save(K.hist, hist); }
         $("taSites").value = JSON.stringify(sites, null, 2);
         renderChips(); render(); syncBar();
         $("msgSync").textContent = "読み込みました。";
@@ -930,6 +1157,7 @@
     catch(e){ sites = JSON.parse(JSON.stringify(DEFAULT_SITES)); }
 
     presets = load(K.presets, []) || [];
+    hist = load(K.hist, []) || [];
     sel = load(K.sel, null) || {};
     sites.forEach(function(s){ if(!(s.id in sel)) sel[s.id] = !!s.on; });
 
@@ -948,13 +1176,28 @@
 
     ["kw","ex","mn","mx"].forEach(function(id){
       $(id).addEventListener("input", function(){
-        if(id === "kw"){ seen = {}; $("note").hidden = true; }
+        if(id === "kw"){ seen = {}; advancing = false; $("note").hidden = true; openSugg(); }
         persistQuery();
         render(); syncBar();   // リンクの行き先と注記を打ち替えるたびに作り直す
       });
       $(id).addEventListener("keydown", function(e){
-        if(e.key === "Enter"){ e.preventDefault(); $("btnOpen").click(); }
+        if(id === "kw"){
+          if(e.key === "ArrowDown" && moveSugg(1)){ e.preventDefault(); return; }
+          if(e.key === "ArrowUp" && moveSugg(-1)){ e.preventDefault(); return; }
+          if(e.key === "Escape" && suggOpen){ e.preventDefault(); closeSugg(); return; }
+          if(e.key === "Enter" && suggOpen && suggHi >= 0 && suggList[suggHi]){
+            e.preventDefault(); applyHist(suggList[suggHi]); return;
+          }
+        }
+        if(e.key === "Enter"){ e.preventDefault(); closeSugg(); $("btnOpen").click(); }
       });
+    });
+
+    $("kw").addEventListener("focus", openSugg);
+    // 候補を押した瞬間に入力欄からフォーカスが外れて閉じてしまうのを防ぐ
+    $("sugg").addEventListener("mousedown", function(e){ e.preventDefault(); });
+    document.addEventListener("click", function(e){
+      if(suggOpen && !$("sugg").contains(e.target) && e.target !== $("kw")) closeSugg();
     });
 
     $("btnOpen").onclick = function(e){
