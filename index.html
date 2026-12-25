@@ -215,6 +215,11 @@
 
   /* ---- site groups ---- */
   .grp{margin-bottom:18px}
+  #results{scroll-margin-top:12px}
+  .guide{
+    background:var(--accent-soft);border-radius:var(--radius);
+    padding:11px 13px;margin:0 0 14px;font-size:13.5px;line-height:1.6;overflow-wrap:anywhere;
+  }
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   @media (max-width:420px){.grid{grid-template-columns:1fr}}
   @media (min-width:600px){.grid{grid-template-columns:1fr 1fr 1fr}}
@@ -379,7 +384,10 @@
     <div class="chips" id="chips"></div>
   </section>
 
-  <section id="groups"></section>
+  <div id="results">
+    <p class="guide" id="guide" role="status" hidden></p>
+    <section id="groups"></section>
+  </div>
 
   <div class="bar">
     <div class="note" id="note" hidden></div>
@@ -662,6 +670,26 @@
     return parts.join(" / ");
   }
 
+  /* ---------- 検索（虫めがね / Enter） ----------
+     ここではどのサイトも開かない。キーボードを閉じてサイト一覧まで送り、
+     どこを開くかは本人が選ぶ（勝手に1件目が開くのは使いにくい、という要望から）。 */
+  function doSearch(){
+    var q = query();
+    closeSugg();
+    if(!q.kw){ $("kw").focus(); return; }
+    recordHistory();
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    $("guide").textContent = "「" + q.kw + "」をどこで見ますか？ サイト名を押すと、そのサイトだけ開きます。";
+    $("guide").hidden = false;
+    // キーボードが閉じて画面の高さが戻ってから送る
+    setTimeout(function(){
+      $("results").scrollIntoView({
+        block:"start",
+        behavior: window.matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth"
+      });
+    }, 150);
+  }
+
   /* ---------- opening ---------- */
   function siteById(id){
     for(var i=0;i<sites.length;i++){ if(sites[i].id === id) return sites[i]; }
@@ -731,6 +759,7 @@
     seen = {};
     advancing = false;
     $("note").hidden = true;
+    $("guide").hidden = true;
     render(); syncBar();
   }
 
@@ -877,6 +906,7 @@
     $("mx").value = h.max || "";
     seen = {}; advancing = false;
     $("note").hidden = true;
+    $("guide").hidden = true;
     closeSugg();
     setSort(h.sort || sortMode);   // setSort の中で persistQuery / render / syncBar が走る
   }
@@ -1176,7 +1206,7 @@
 
     ["kw","ex","mn","mx"].forEach(function(id){
       $(id).addEventListener("input", function(){
-        if(id === "kw"){ seen = {}; advancing = false; $("note").hidden = true; openSugg(); }
+        if(id === "kw"){ seen = {}; advancing = false; $("note").hidden = true; $("guide").hidden = true; openSugg(); }
         persistQuery();
         render(); syncBar();   // リンクの行き先と注記を打ち替えるたびに作り直す
       });
@@ -1189,7 +1219,7 @@
             e.preventDefault(); applyHist(suggList[suggHi]); return;
           }
         }
-        if(e.key === "Enter"){ e.preventDefault(); closeSugg(); $("btnOpen").click(); }
+        if(e.key === "Enter"){ e.preventDefault(); doSearch(); }
       });
     });
 
